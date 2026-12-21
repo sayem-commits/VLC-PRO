@@ -26,8 +26,8 @@ DEX="$BUILD/dex"
 DIST="$ROOT/dist"
 mkdir -p "$BUILD" "$GEN" "$CLASSES" "$DEX" "$DIST"
 
-APP_VERSION="1.0.0"
-VERSION_CODE=1
+APP_VERSION="1.0.1"
+VERSION_CODE=2
 PKG_PATH="com/vlcpro/player"
 APK_NAME="VLC-Pro-v${APP_VERSION}.apk"
 

@@ -59,6 +59,20 @@ public class PlaybackService extends Service {
     private boolean prepared;
     private boolean released;
     private int state = 0; // 0 idle, 1 preparing, 2 playing, 3 paused, 4 error
+    private String sourceOverride;   // alternate source used for error recovery
+    private boolean triedAlternate;  // only one automatic fallback per item
+    private boolean preparing;
+    private final Runnable prepareTimeout = new Runnable() {
+        @Override public void run() {
+            if (preparing && !prepared && mp != null) {
+                if (tryAlternateSource()) return; // recover before giving up
+                preparing = false;
+                state = 4;
+                notifyError("Timed out while opening this file.\n"
+                        + "It may be damaged or use a codec your device doesn't support.");
+            }
+        }
+    };
 
     private ServiceListener listener;
     private AudioEffects effects;
@@ -83,10 +97,25 @@ public class PlaybackService extends Service {
         public PlaybackService getService() { return PlaybackService.this; }
     }
 
+    private final android.content.BroadcastReceiver noisyReceiver =
+            new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, Intent intent) {
+                    if (android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(
+                            intent.getAction()) && isPlaying()) {
+                        pauseInternal(); // headphones unplugged
+                    }
+                }
+            };
+
     @Override public void onCreate() {
         super.onCreate();
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         createChannel();
+        try {
+            registerReceiver(noisyReceiver,
+                    new android.content.IntentFilter(
+                            android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        } catch (Throwable ignored) {}
     }
 
     @Override public IBinder onBind(Intent intent) { return binder; }
@@ -153,6 +182,8 @@ public class PlaybackService extends Service {
         titles = t != null && t.length == u.length ? t : u;
         index = Math.max(0, Math.min(idx, u.length - 1));
         pendingStartMs = startMs;
+        sourceOverride = null;
+        triedAlternate = false;
         releasePlayer();
         prepared = false;
         released = false;
@@ -161,7 +192,9 @@ public class PlaybackService extends Service {
 
     private void startPlayer() {
         if (index >= uris.length) return;
-        String uri = uris[index];
+        String uri = (sourceOverride != null) ? sourceOverride : uris[index];
+        preparing = true;
+        handler.removeCallbacks(prepareTimeout);
         try {
             mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
@@ -184,16 +217,57 @@ public class PlaybackService extends Service {
             showNotification(true);
             requestFocus();
             mp.prepareAsync();
+            handler.postDelayed(prepareTimeout, 12000);
         } catch (Exception e) {
+            preparing = false;
+            if (tryAlternateSource()) return;
             state = 4;
             notifyError("Cannot open file: " + e.getMessage());
         }
+    }
+
+    /**
+     * Recovery: when the content:// source fails on this device, retry with the
+     * raw file path (and vice versa). One automatic attempt per item.
+     */
+    private boolean tryAlternateSource() {
+        if (triedAlternate || index >= uris.length) return false;
+        String original = uris[index];
+        String alt = null;
+        if (original.startsWith("/")) {
+            // path failed — nothing more direct to try
+            return false;
+        }
+        try {
+            alt = com.vlcpro.player.VideoRepository.pathForUri(this, original);
+        } catch (Throwable ignored) {}
+        if (alt == null || alt.length() == 0 || alt.equals(original)) return false;
+        triedAlternate = true;
+        sourceOverride = alt;
+        preparing = false;
+        handler.removeCallbacks(prepareTimeout);
+        // restart asynchronously — never release the player from inside its
+        // own onError callback
+        handler.post(new Runnable() {
+            @Override public void run() {
+                releasePlayer();
+                prepared = false;
+                startPlayer();
+            }
+        });
+        return true;
     }
 
     private final MediaPlayer.OnPreparedListener onPrepared = new MediaPlayer.OnPreparedListener() {
         @Override public void onPrepared(MediaPlayer m) {
             if (mp != m) return;
             prepared = true;
+            preparing = false;
+            handler.removeCallbacks(prepareTimeout);
+            // defensive: make sure the current surface is attached
+            if (holder != null) {
+                try { m.setDisplay(holder); } catch (Exception ignored) {}
+            }
             applySpeed(false);
             if (pendingStartMs > 0) {
                 try { m.seekTo((int) pendingStartMs); } catch (Exception ignored) {}
@@ -213,6 +287,9 @@ public class PlaybackService extends Service {
     private final MediaPlayer.OnErrorListener onError = new MediaPlayer.OnErrorListener() {
         @Override public boolean onError(MediaPlayer m, int what, int extra) {
             if (mp != m) return true;
+            preparing = false;
+            handler.removeCallbacks(prepareTimeout);
+            if (tryAlternateSource()) return true; // automatic recovery
             String msg;
             if (what == MediaPlayer.MEDIA_ERROR_UNKNOWN && extra == MediaPlayer.MEDIA_ERROR_IO) {
                 msg = "I/O error while reading the file.";
@@ -595,6 +672,8 @@ public class PlaybackService extends Service {
 
     private void releasePlayer() {
         handler.removeCallbacks(ticker);
+        handler.removeCallbacks(prepareTimeout);
+        preparing = false;
         if (effects != null) { effects.release(); effects = null; }
         if (mp != null) {
             try { mp.reset(); } catch (Exception ignored) {}
@@ -617,6 +696,8 @@ public class PlaybackService extends Service {
         released = true;
         abandonFocus();
         handler.removeCallbacksAndMessages(null);
+        try { unregisterReceiver(noisyReceiver); } catch (Throwable ignored) {}
+        stopForeground(true);
         super.onDestroy();
     }
 
