@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="thumb_w">128dp</dimen>
+    <dimen name="thumb_h">74dp</dimen>
+    <dimen name="row_pad">12dp</dimen>
+    <dimen name="grid_gap">8dp</dimen>
+    <dimen name="toolbar_h">56dp</dimen>
+    <dimen name="text_title">15sp</dimen>
+    <dimen name="text_meta">12.5sp</dimen>
+    <dimen name="controller_pad">16dp</dimen>
+</resources>

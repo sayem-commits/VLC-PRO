@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FF3D7BFF</color>
+    <color name="bg">#FF0E0E12</color>
+    <color name="surface">#FF17171C</color>
+    <color name="surface2">#FF212129</color>
+    <color name="text_primary">#FFF2F2F5</color>
+    <color name="text_secondary">#FF9A9AA6</color>
+    <color name="divider">#FF2A2A33</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="subtitle_white">#FFFFFFFF</color>
+    <color name="player_bar">#B3101014</color>
+    <color name="badge_bg">#CC000000</color>
+    <color name="ic_launcher_bg">#FF101018</color>
+</resources>
