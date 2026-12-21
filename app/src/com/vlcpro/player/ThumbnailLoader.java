@@ -16,7 +16,10 @@ import java.util.concurrent.Executors;
 public final class ThumbnailLoader {
 
     private static final int MAX_W = 400;
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(1) {
+    // one eighth of the app heap, at least 8 MB — sized by byte count
+    private static final int CACHE_BYTES = Math.max(8 * 1024 * 1024,
+            (int) (Runtime.getRuntime().maxMemory() / 8));
+    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(CACHE_BYTES) {
         @Override protected int sizeOf(String key, Bitmap value) {
             return value.getByteCount();
         }

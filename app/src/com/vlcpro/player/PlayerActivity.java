@@ -211,6 +211,29 @@ public class PlayerActivity extends Activity
         titles = i.getStringArrayExtra(EXTRA_TITLES);
         startIndex = i.getIntExtra(EXTRA_INDEX, 0);
         startMs = i.getLongExtra(EXTRA_START, 0);
+
+        // Opened from a file manager / another app (ACTION_VIEW or ACTION_SEND):
+        // there are no queue extras, only a data URI — build a one-item queue.
+        if (uris == null || uris.length == 0) {
+            Uri data = i.getData();
+            if (data == null && Intent.ACTION_SEND.equals(i.getAction())) {
+                try {
+                    Object stream = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                    if (stream instanceof Uri) data = (Uri) stream;
+                } catch (Throwable ignored) {}
+            }
+            if (data != null) {
+                String u;
+                if ("file".equals(data.getScheme()) && data.getPath() != null) {
+                    u = data.getPath(); // raw path — service plays it directly
+                } else {
+                    u = data.toString();
+                }
+                uris = new String[]{u};
+                titles = new String[]{resolveDisplayName(data)};
+                startIndex = 0;
+            }
+        }
         if (uris != null && uris.length > 0) {
             pendingPlay = true;
             String uri = uris[startIndex];
@@ -224,6 +247,25 @@ public class PlayerActivity extends Activity
                 }
             }
         }
+    }
+
+    private String resolveDisplayName(Uri data) {
+        String name = null;
+        try {
+            android.database.Cursor c = getContentResolver().query(data,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                        if (idx >= 0) name = c.getString(idx);
+                    }
+                } finally { c.close(); }
+            }
+        } catch (Throwable ignored) {}
+        if (name == null) name = data.getLastPathSegment();
+        if (name == null) name = "Video";
+        return name;
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -552,15 +594,25 @@ public class PlayerActivity extends Activity
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
 
+            private final Runnable singleTapToggle = new Runnable() {
+                @Override public void run() {
+                    if (locked) return;
+                    if (controlsVisible) setControlsVisible(false);
+                    else setControlsVisible(true);
+                }
+            };
+
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 if (locked) return false;
-                if (controlsVisible) setControlsVisible(false);
-                else setControlsVisible(true);
+                // delay so a double-tap does not also toggle the controls
+                ui.removeCallbacks(singleTapToggle);
+                ui.postDelayed(singleTapToggle, 230);
                 return true;
             }
 
             @Override public boolean onDoubleTap(MotionEvent e) {
                 if (locked || service == null) return false;
+                ui.removeCallbacks(singleTapToggle);
                 float w = findViewById(R.id.player_root).getWidth();
                 if (e.getX() < w / 2f) {
                     service.seekBy(-seekStepMs);
@@ -1133,8 +1185,16 @@ public class PlayerActivity extends Activity
         updateSpeedLabel();
         if (prepared) {
             loadingPanel.setVisibility(View.GONE);
+            errorPanel.setVisibility(View.GONE);
             timeTotal.setText(Ui.time(service.getDuration()));
             timeCurrent.setText(Ui.time(service.getCurrentPosition()));
+            // restart the progress loop and subtitles after a rebind
+            // (otherwise the UI stays frozen when returning from the
+            //  notification or recents)
+            ui.removeCallbacks(tick);
+            ui.postDelayed(tick, 300);
+            if (subs != null) subs.start();
+            restartHide();
         } else if (!pendingPlay) {
             // rebind while idle: nothing to play
             loadingPanel.setVisibility(View.GONE);

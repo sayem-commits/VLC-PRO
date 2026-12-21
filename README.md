@@ -11,7 +11,7 @@ hardware acceleration (minimal CPU/battery use).
 
 ## 📦 Install
 
-1. Copy `dist/VLC-Pro-v1.0.0.apk` to your Android phone (USB, cloud drive, etc.).
+1. Copy `dist/VLC-Pro-v1.0.1.apk` to your Android phone (USB, cloud drive, etc.).
 2. On the phone, open the APK file (a file manager works).
    Android will ask you to allow installs from that source → **Allow**.
 3. Tap **Install**. Done — the app appears as **VLC Pro** in your launcher.
@@ -106,7 +106,7 @@ Google's SDK servers.
 # prerequisites: node/npm, git, a Java runtime (JAVA_HOME set)
 ./scripts/fetch-tools.sh   # aapt2, javac, d8, apksigner, android.jar, keystore
 ./build.sh                 # res -> R.java -> javac -> d8 -> merge -> sign
-# result: dist/VLC-Pro-v1.0.0.apk
+# result: dist/VLC-Pro-v1.0.1.apk
 ```
 
 Pipeline: `aapt2 compile/link` → `javac (OpenJDK 8, bootclasspath android.jar)`
@@ -128,7 +128,7 @@ app/src/com/vlcpro/player/  Java sources (no AndroidX, no external libraries)
 scripts/fetch-tools.sh      offline toolchain bootstrap
 build.sh                    the6-step build pipeline
 keys/debug.keystore         signing key (same key = upgradable installs)
-dist/VLC-Pro-v1.0.0.apk     ready-to-install build
+dist/VLC-Pro-v1.0.1.apk     ready-to-install build
 ```
 
 ## 🔒 Privacy

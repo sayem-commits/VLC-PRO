@@ -1,1 +1,33 @@
+name: Build APK
 
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java runtime (jdk4py)
+        run: python3 -m pip install --break-system-packages jdk4py
+
+      - name: Export JAVA_HOME
+        run: echo "JAVA_HOME=$(python3 -c 'import jdk4py; print(jdk4py.JAVA_HOME)')" >> "$GITHUB_ENV"
+
+      - name: Fetch offline toolchain (aapt2, javac, d8, apksigner, android.jar)
+        run: ./scripts/fetch-tools.sh
+
+      - name: Build signed APK
+        run: ./build.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLC-Pro-APK
+          path: dist/*.apk
+          if-no-files-found: error

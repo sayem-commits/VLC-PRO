@@ -64,6 +64,7 @@ public class MainActivity extends Activity implements
     private boolean firstLoad = true;
     private boolean loaded;
     private int appliedTheme;
+    private long lastLoadAt;
 
     @Override protected void onCreate(Bundle b) {
         appliedTheme = Prefs.themeIndex(this);
@@ -200,7 +201,7 @@ public class MainActivity extends Activity implements
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         if (code != REQ_PERMS) return;
         if (hasMediaPermission()) {
-            loadLibrary();
+            loadLibrary(true);
         } else {
             showPermissionState();
             Ui.toast(this, "Permission is required to list your videos");
@@ -221,7 +222,12 @@ public class MainActivity extends Activity implements
 
     // ---------------------------------------------------------------- loading
 
-    private void loadLibrary() {
+    private void loadLibrary() { loadLibrary(false); }
+
+    private void loadLibrary(boolean force) {
+        // avoid a full MediaStore re-query (and list reset) on every resume
+        if (!force && loaded && System.currentTimeMillis() - lastLoadAt < 4000) return;
+        lastLoadAt = System.currentTimeMillis();
         if (firstLoad) loading.setVisibility(View.VISIBLE);
         VideoRepository.loadVideos(this, new VideoRepository.Callback<List<VideoItem>>() {
             @Override public void onResult(List<VideoItem> data) {
@@ -573,7 +579,7 @@ public class MainActivity extends Activity implements
         VideoRepository.deleteAsync(this, item, new VideoRepository.Callback<Boolean>() {
             @Override public void onResult(Boolean ok) {
                 Ui.toast(MainActivity.this, ok ? "Deleted" : "Couldn't delete this file");
-                if (Boolean.TRUE.equals(ok)) loadLibrary();
+                if (Boolean.TRUE.equals(ok)) loadLibrary(true);
             }
         });
     }
@@ -581,7 +587,7 @@ public class MainActivity extends Activity implements
     @Override protected void onActivityResult(int code, int result, Intent data) {
         if (code == REQ_TRASH) {
             Ui.toast(this, result == RESULT_OK ? "Moved to trash" : "Delete cancelled");
-            loadLibrary();
+            loadLibrary(true);
         }
         super.onActivityResult(code, result, data);
     }
